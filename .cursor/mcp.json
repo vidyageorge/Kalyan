@@ -1,0 +1,43 @@
+{
+  "servers": {
+    "run-all-tests": {
+      "command": "powershell",
+      "args": ["-Command", "pytest -v"],
+      "env": {
+        "PYTHONUNBUFFERED": "1"
+      }
+    },
+
+    "run-failed-tests": {
+      "command": "powershell",
+      "args": ["-Command", "pytest --lf -v"],
+      "env": {
+        "PYTHONUNBUFFERED": "1"
+      }
+    },
+
+    "run-navigation-tests": {
+      "command": "powershell",
+      "args": ["-Command", "pytest tests/test_navigation.py -v"],
+      "env": {
+        "PYTHONUNBUFFERED": "1"
+      }
+    },
+
+    "run-smoke-tests": {
+      "command": "powershell",
+      "args": ["-Command", "pytest -m smoke -v"],
+      "env": {
+        "PYTHONUNBUFFERED": "1"
+      }
+    },
+
+    "run-shop-online-cart-test": {
+      "command": "powershell",
+      "args": ["-Command", "pytest tests/test_product_ui.py::test_shop_online_first_item_add_to_cart_verify_remove -v"],
+      "env": {
+        "PYTHONUNBUFFERED": "1"
+      }
+    }
+  }
+}
