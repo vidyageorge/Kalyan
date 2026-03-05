@@ -1,8 +1,7 @@
 """
-Playwright driver setup and teardown for Kalyan Jewellers UI tests.
-Provides base URL, context defaults, Page Object Model fixtures, and Allure reporting.
-When auth.json exists (from one-time login script), contexts start with that session (Option 2: bypass login).
-Uses advanced overlay handling: block Nitro/popup routes so overlays never load (most stable for live sites).
+Playwright driver setup for Kalyan Jewellers UI tests.
+Context has no auth at start so Kalyan loads clean. When URL becomes Candere (e.g. Shop Online),
+use utils.candere_auth.inject_candere_auth(context) to load auth from auth.json.
 """
 
 import os
@@ -13,30 +12,11 @@ import pytest
 from playwright.sync_api import Page
 
 from pages import CategoryPage, HomePage, ProductDetailPage
-from utils.overlay_handler import register_block_popup_routes
+from utils.overlay_handler import register_block_candere_redirect, register_block_popup_routes
 
 
 BASE_URL = "https://www.kalyanjewellers.net/"
 _PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-# Option 2: reuse session (login once manually, save state, no OTP in tests). First existing file wins.
-_AUTH_CANDIDATES = [
-    os.path.join(_PROJECT_ROOT, "auth.json"),
-    os.path.join(_PROJECT_ROOT, "auth_state.json"),
-]
-
-
-def _resolve_auth_state_path() -> Optional[str]:
-    explicit = os.environ.get("KALYAN_AUTH_STATE", "").strip()
-    if explicit:
-        return explicit
-    for path in _AUTH_CANDIDATES:
-        if os.path.isfile(path):
-            return path
-    return os.path.join(_PROJECT_ROOT, "auth.json")
-
-
-AUTH_STATE_PATH = _resolve_auth_state_path()
-
 ALLURE_RESULTS_DIR = os.path.join(_PROJECT_ROOT, "allure-results")
 
 
@@ -53,7 +33,9 @@ def pytest_configure(config: pytest.Config) -> None:
 
 @pytest.fixture
 def block_popup_routes(context):  # noqa: ARG001
-    """Register route blocking so Nitro/marketing popups never load (runs before page is created)."""
+    """Clear cookies; block auto-redirect to Candere so goto(BASE_URL) stays on Kalyan. Allow Candere only after Shop Online click."""
+    context.clear_cookies()
+    register_block_candere_redirect(context, BASE_URL)
     register_block_popup_routes(context)
     yield
 
@@ -69,16 +51,13 @@ def page(block_popup_routes, context):  # noqa: ARG001
 
 @pytest.fixture(scope="session")
 def browser_context_args(browser_context_args: dict) -> dict:
-    """Override context with viewport, base URL, and optional saved login state (Google sign-in)."""
-    args = {
+    """Context has no storage_state so Kalyan loads clean; inject Candere auth when URL is Candere."""
+    return {
         **browser_context_args,
         "viewport": {"width": 1280, "height": 720},
         "ignore_https_errors": True,
         "permissions": ["geolocation"],
     }
-    if os.path.isfile(AUTH_STATE_PATH):
-        args["storage_state"] = AUTH_STATE_PATH
-    return args
 
 
 @pytest.fixture(scope="session")

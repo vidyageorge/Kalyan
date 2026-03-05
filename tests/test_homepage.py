@@ -117,9 +117,11 @@ def test_kalyan_footer_has_links(home_page_obj: HomePage) -> None:
 @pytest.mark.homepage
 def test_kalyan_main_nav_visible(home_page_obj: HomePage) -> None:
     """
-    Kalyan main nav is visible (layout check).
+    Kalyan main nav is visible (layout check). Tolerates slow load by waiting for load then nav.
     """
     home_page_obj.goto()
     home_page_obj.maximize_window()
-    assert home_page_obj.main_nav.is_visible(timeout=8000), "Main nav should be visible"
+    home_page_obj.wait_for_load_state("load")
+    home_page_obj.page.wait_for_timeout(1000)
+    assert home_page_obj.main_nav.is_visible(timeout=15000), "Main nav should be visible"
 

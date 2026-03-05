@@ -3,6 +3,7 @@ Common locators for Kalyan Jewellers and Candere. Single place for selectors and
 Pattern: static locators as properties; dynamic locators via methods that take a value and return a Locator.
 """
 
+import re
 from typing import Tuple
 
 from playwright.sync_api import Locator, Page
@@ -114,11 +115,15 @@ class CommonLocators:
 
     @property
     def link_rings(self) -> Locator:
-        return self._page.get_by_role("link", name="Rings", exact=True).first
+        return self._page.get_by_role("link", name="Rings", exact=True).or_(
+            self._page.locator("a").filter(has_text=re.compile(r"^Rings$"))
+        ).first
 
     @property
     def link_earrings(self) -> Locator:
-        return self._page.get_by_role("link", name="Earrings").first
+        return self._page.get_by_role("link", name="Earrings").or_(
+            self._page.locator("a").filter(has_text=re.compile(r"^Earrings$"))
+        ).first
 
     @property
     def link_store_locator(self) -> Locator:
@@ -166,13 +171,16 @@ class CommonLocators:
 
     @property
     def first_product_link_listing(self) -> Locator:
-        """First product link on a listing page (Candere/Magento: product grid links to .html PDP)."""
+        """First product link in the listing grid (Candere/Magento: product-items, product-item-link)."""
         return self._page.locator(
-            "[class*='product-card'] a[href*='.html'], [class*='product-item'] a[href*='.html'], "
-            "[class*='product-item-info'] a[href*='.html'], .product-item a, "
-            "[class*='products-grid'] a[href*='.html'], [class*='product-list'] a[href*='.html'], "
-            "main a[href*='.html']:not([href*='trending/']), "
-            "[class*='product'] a[href*='.html'], a[href*='/product/']:not([href*='review'])"
+            ".product-items .product-item .product-item-link[href*='.html'], "
+            ".product-items .product-item .product-item-photo a[href*='.html'], "
+            "ol.products .product-item a.product-item-link[href*='.html'], "
+            "ol.products .product-item .product-item-photo a[href*='.html'], "
+            ".product-item-info a.product-item-link[href*='.html'], "
+            "[class*='products-grid'] .product-item a[href*='.html'], "
+            "[class*='product-item'] a[href*='.html']:not([href*='trending/']):not([href*='jewellery/']), "
+            "main a[href*='.html']:not([href*='trending/']):not([href*='jewellery/']):not([href*='customer/'])"
         ).first
 
     # ---- Product detail / Cart ----

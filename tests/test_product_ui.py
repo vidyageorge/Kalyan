@@ -1,12 +1,10 @@
 """
 Tests 7-8: Add to Cart interaction, Store Locator page.
-Additional: Candere cart/wishlist icon visible after landing (demo-stable).
+Kalyan loads in clean context; when Shop Online opens Candere, auth is injected (see utils.candere_auth).
 Shop Online -> first item -> add to cart -> verify in list -> remove items (MCP-runnable).
-Use test_playwright_record_pause with --headed to open Inspector and use Record.
 """
 
-from typing import Optional
-
+import sys
 import pytest
 from playwright.sync_api import Page, expect
 
@@ -66,82 +64,133 @@ def test_candere_cart_or_wishlist_visible_after_landing(home_page_obj: HomePage)
     assert cart_ok or wishlist_ok, "Candere should show cart or wishlist icon"
 
 
+@pytest.mark.diagnostic
+def test_verify_clean_context_then_kalyan_stays(home_page_obj: HomePage) -> None:
+    """
+    Diagnostic: confirm context has no cookies at start and that after goto() we stay on Kalyan.
+    Run: pytest tests/test_product_ui.py::test_verify_clean_context_then_kalyan_stays -v -s
+    If this fails or URL is Candere, something is still loading Candere before we click Shop Online.
+    """
+    ctx = home_page_obj.page.context
+    cookies_before = ctx.cookies()
+    candere_cookies_before = [c for c in cookies_before if "candere" in (c.get("domain") or "").lower()]
+    print(f"[diagnostic] Cookies in context before goto: {len(cookies_before)} total, {len(candere_cookies_before)} for Candere", file=sys.stderr)
+    home_page_obj.goto()
+    home_page_obj.page.wait_for_load_state("domcontentloaded")
+    home_page_obj.page.wait_for_timeout(2000)
+    url_after = home_page_obj.page.url
+    print(f"[diagnostic] URL after goto(BASE_URL): {url_after}", file=sys.stderr)
+    if "candere" in url_after.lower():
+        pytest.fail(
+            f"Expected to stay on Kalyan after goto(); got redirect to Candere: {url_after}. "
+            "Context may still have Candere cookies, or Kalyan site redirects to Candere."
+        )
+    assert "kalyan" in url_after.lower(), f"Expected Kalyan URL, got: {url_after}"
+
+
 @pytest.mark.record
 def test_playwright_record_pause(page: Page, home_page_obj: HomePage) -> None:
     """
     Opens Kalyan home, then Shop Online (Candere), then pauses so you can use
     Playwright Inspector Record. Run: pytest tests/test_product_ui.py::test_playwright_record_pause -v --headed
+    Skipped when running headless (e.g. CI or -n 4) to avoid goto timeouts.
+    """
+    import os
+    if os.environ.get("PLAYWRIGHT_HEADLESS", "").strip() == "1":
+        pytest.skip("Record test intended for headed runs only; skip when PLAYWRIGHT_HEADLESS=1")
+    home_page_obj.goto()
+    home_page_obj.maximize_window()
+    candere_page = home_page_obj.click_shop_online()
+    dismiss_popups_on_page(candere_page, passes=2)
+    candere_page.wait_for_timeout(1000)
+
+
+@pytest.mark.add_to_cart
+@pytest.mark.product
+@pytest.mark.smoke
+def test_shop_online_first_item_add_to_cart_verify_remove(home_page_obj: HomePage) -> None:
+    """
+    Kalyan (clean context) -> Shop Online -> Candere (auth injected when URL is Candere).
+    Then first product -> Add to Cart -> cart -> verify item -> remove -> OK.
     """
     home_page_obj.goto()
     home_page_obj.maximize_window()
     candere_page = home_page_obj.click_shop_online()
     dismiss_popups_on_page(candere_page, passes=2)
     candere_page.wait_for_timeout(1000)
-    candere_page.pause()
 
+    listing_url = CANDERE_URL.rstrip("/") + "/trending/express-delivery.html"
+    if "express-delivery" not in candere_page.url and "trending" not in candere_page.url:
+        candere_page.goto(listing_url, wait_until="domcontentloaded", timeout=20000)
+    candere_page.wait_for_load_state("domcontentloaded")
+    dismiss_popups_on_page(candere_page, passes=2)
+    candere_page.wait_for_timeout(1500)
 
-@pytest.mark.add_to_cart
-@pytest.mark.product
-@pytest.mark.smoke
-def test_shop_online_first_item_add_to_cart_verify_remove(
-    home_page_obj: HomePage,
-) -> None:
-    """
-    Flow starts from Kalyan. Shop Online opens the e-commerce site (Candere) in a popup; Candere
-    uses the saved auth from auth.json (see scripts/save_google_login_state.py), so no login
-    is required during the test. Then: first product -> Add to Cart -> cart -> verify -> remove -> OK.
-    """
-    page = home_page_obj.page
-    page.goto(BASE_URL.rstrip("/") + "/", wait_until="domcontentloaded", timeout=60000)
-    home_page_obj.maximize_window()
-    page.wait_for_load_state("domcontentloaded")
-    dismiss_popups_on_page(page, passes=2)
-    page.wait_for_timeout(2000)
-
-    if "kalyanjewellers" not in page.url.lower():
-        pytest.skip(
-            "Page is not on Kalyan (got %s). Ensure BASE_URL loads Kalyan first; avoid redirect to Candere."
-            % page.url
+    def _is_pdp_url(url: str) -> bool:
+        return (
+            "candere" in url
+            and ".html" in url
+            and "trending/" not in url
+            and "express-delivery" not in url
         )
-    shop_online_link = home_page_obj.link_shop_online
-    shop_online_link.wait_for(state="visible", timeout=15000)
-    shop_online_link.scroll_into_view_if_needed(timeout=5000)
-    page.wait_for_timeout(500)
 
-    with page.expect_popup(timeout=15000) as listing_info:
-        shop_online_link.click(force=True)
-    page1 = listing_info.value
-    page1.wait_for_load_state("domcontentloaded")
-    dismiss_popups_on_page(page1, passes=2)
-    page1.wait_for_timeout(1500)
+    dismiss_popups_on_page(candere_page, passes=1)
+    candere_page.wait_for_timeout(800)
 
-    first_product_link = CommonLocators(page1).first_product_link_listing
-    if first_product_link.count() == 0:
-        pytest.skip("No product link on Candere listing")
-    first_product_link.wait_for(state="visible", timeout=10000)
-    first_product_link.scroll_into_view_if_needed(timeout=5000)
+    listing_url_before = candere_page.url
+    pdp_page = None
 
-    with page1.expect_popup(timeout=15000) as pdp_info:
-        first_product_link.click()
-    page2 = pdp_info.value
-    page2.wait_for_load_state("domcontentloaded")
-    page2.wait_for_timeout(1000)
+    clicked = candere_page.evaluate("""
+        () => {
+            const skip = (href) => !href || href.includes('trending') || href.includes('jewellery')
+                || href.includes('customer') || href.includes('collections') || href.includes('terms')
+                || href.includes('privacy') || href.includes('new-arrivals') || href.includes('best-seller');
+            const grid = document.querySelector('.product-items, ol.products, [class*="products-grid"], [class*="product-list"]')
+                || document.querySelector('main') || document.body;
+            const links = grid.querySelectorAll('a[href*=".html"]');
+            for (const a of links) {
+                const href = (a.getAttribute('href') || '').toLowerCase();
+                if (skip(href)) continue;
+                if (href.includes('express-delivery')) continue;
+                a.scrollIntoView({ block: 'center' });
+                a.click();
+                return true;
+            }
+            return false;
+        }
+    """)
+    if not clicked:
+        pytest.skip("Could not find first product link on listing")
 
-    expect(page2.locator("h1").first).to_be_visible(timeout=10000)
-    product_title = page2.locator("h1").first.text_content() or ""
+    candere_page.wait_for_timeout(1500)
+    for p in candere_page.context.pages:
+        if _is_pdp_url(p.url):
+            pdp_page = p
+            break
+    if pdp_page is None:
+        try:
+            candere_page.wait_for_url(_is_pdp_url, timeout=12000)
+            pdp_page = candere_page
+        except Exception:
+            pdp_page = candere_page
+    pdp_page.wait_for_load_state("domcontentloaded")
+    pdp_page.wait_for_timeout(1000)
 
-    add_to_cart_btn = page2.get_by_role("button", name="Add To Cart").or_(
-        page2.get_by_role("button", name="shopping_bag_white Add To Cart")
+    expect(pdp_page.locator("h1").first).to_be_visible(timeout=10000)
+    product_title = pdp_page.locator("h1").first.text_content() or ""
+
+    add_to_cart_btn = pdp_page.get_by_role("button", name="Add To Cart").or_(
+        pdp_page.get_by_role("button", name="shopping_bag_white Add To Cart")
     )
     add_to_cart_btn.click()
-    page2.wait_for_timeout(1500)
+    pdp_page.wait_for_timeout(1500)
 
-    page2.goto(CANDERE_URL.rstrip("/") + "/checkout/cart", wait_until="domcontentloaded", timeout=15000)
-    page2.wait_for_timeout(1000)
+    pdp_page.goto(CANDERE_URL.rstrip("/") + "/checkout/cart", wait_until="domcontentloaded", timeout=15000)
+    pdp_page.wait_for_timeout(1000)
 
-    expect(page2.get_by_text(product_title.strip())).to_be_visible(timeout=10000)
+    expect(pdp_page.get_by_text(product_title.strip())).to_be_visible(timeout=10000)
 
-    remove_btn = page2.locator(".action_delete, [class*='wishlist_cart_remove'] .action_delete").first
+    remove_btn = pdp_page.locator(".action_delete, [class*='wishlist_cart_remove'] .action_delete").first
     remove_btn.click()
-    page2.wait_for_timeout(500)
-    page2.get_by_role("button", name="OK").click()
+    pdp_page.wait_for_timeout(500)
+    pdp_page.get_by_role("button", name="OK").click()

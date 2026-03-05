@@ -9,6 +9,8 @@ from playwright.sync_api import Page
 from config import CANDERE_URL
 from pages.base_page import dismiss_consent_popup, dismiss_popups_on_page
 from pages import CategoryPage, HomePage, ProductDetailPage
+from utils.candere_auth import inject_candere_auth
+from utils.overlay_handler import allow_candere_navigation
 
 
 @pytest.mark.regression
@@ -17,7 +19,9 @@ def test_candere_earrings_category_loads(page: Page) -> None:
     """
     Candere earrings category URL loads and page has category content.
     """
+    allow_candere_navigation(page.context)
     page.goto(CANDERE_URL.rstrip("/") + "/jewellery/earrings.html", wait_until="domcontentloaded", timeout=60000)
+    inject_candere_auth(page.context)
     dismiss_popups_on_page(page, passes=2)
     page.wait_for_timeout(800)
     url = page.url.lower()
@@ -48,7 +52,9 @@ def test_candere_bestsellers_category_loads(page: Page) -> None:
     """
     Candere bestsellers/landing category loads and page has content.
     """
+    allow_candere_navigation(page.context)
     page.goto(CANDERE_URL.rstrip("/") + "/bestsellers.html", wait_until="domcontentloaded", timeout=60000)
+    inject_candere_auth(page.context)
     dismiss_popups_on_page(page, passes=2)
     page.wait_for_timeout(800)
     assert "candere" in page.url.lower(), "Should be on Candere: " + page.url
@@ -62,7 +68,9 @@ def test_candere_home_loads_header_visible(page: Page) -> None:
     """
     Test: Open Candere home; assert header visible and URL is Candere (stable demo check).
     """
+    allow_candere_navigation(page.context)
     page.goto(CANDERE_URL, wait_until="domcontentloaded", timeout=60000)
+    inject_candere_auth(page.context)
     dismiss_popups_on_page(page, passes=3)
     dismiss_consent_popup(page)
     page.wait_for_timeout(1000)
@@ -77,7 +85,9 @@ def test_candere_category_direct_url(page: Page) -> None:
     """
     Test: Open Candere rings category directly; assert URL and page has category content (ring/jewellery).
     """
+    allow_candere_navigation(page.context)
     page.goto(CANDERE_URL.rstrip("/") + "/jewellery/rings.html", wait_until="domcontentloaded", timeout=60000)
+    inject_candere_auth(page.context)
     dismiss_popups_on_page(page, passes=2)
     page.wait_for_timeout(800)
     url = page.url.lower()
@@ -93,7 +103,9 @@ def test_candere_nav_or_footer_visible(page: Page) -> None:
     """
     Test: On Candere, at least one of main nav or footer is visible (layout sanity).
     """
+    allow_candere_navigation(page.context)
     page.goto(CANDERE_URL, wait_until="domcontentloaded", timeout=60000)
+    inject_candere_auth(page.context)
     dismiss_popups_on_page(page, passes=2)
     page.wait_for_timeout(800)
     nav = page.locator("nav").first
@@ -109,7 +121,9 @@ def test_candere_new_arrivals_loads(page: Page) -> None:
     """
     Candere new arrivals category loads and page has content.
     """
+    allow_candere_navigation(page.context)
     page.goto(CANDERE_URL.rstrip("/") + "/new-arrivals.html", wait_until="domcontentloaded", timeout=60000)
+    inject_candere_auth(page.context)
     dismiss_popups_on_page(page, passes=2)
     page.wait_for_timeout(800)
     assert "candere" in page.url.lower(), "Should be on Candere: " + page.url

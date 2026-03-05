@@ -6,6 +6,10 @@ import time
 from playwright.sync_api import Locator, Page  # pyright: ignore[reportMissingImports]
 
 from pages.base_page import BasePage, dismiss_consent_popup, dismiss_popups_on_page
+from utils.candere_auth import inject_candere_auth
+from utils.overlay_handler import allow_candere_navigation
+
+from config import CANDERE_URL
 
 
 class HomePage(BasePage):
@@ -74,22 +78,35 @@ class HomePage(BasePage):
         self.search_input.press("Enter")
         self._page.wait_for_load_state("domcontentloaded")
 
-    def click_shop_online(self) -> Page:
+    def click_shop_online(self, open_express_delivery: bool = True) -> Page:
+        """
+        Click Shop Online so Candere opens (same or new tab). Then load auth and optionally go to express-delivery.
+        Flow: allow Candere -> click -> Candere opens -> goto express-delivery -> inject auth -> reload -> dismiss popups.
+        """
+        allow_candere_navigation(self._page.context)
         try:
             with self._page.context.expect_page(timeout=5000) as new_page_info:
                 self.link_shop_online.click(force=True, timeout=8000)
             candere_page = new_page_info.value
             candere_page.wait_for_load_state("domcontentloaded")
             self._wait_for_candere_url(candere_page, timeout_ms=12000)
-            dismiss_popups_on_page(candere_page)
-            dismiss_consent_popup(candere_page)
-            return candere_page
         except Exception:
-            self._page.goto("https://www.candere.com/")
-            self._page.wait_for_load_state("domcontentloaded")
-            dismiss_popups_on_page(self._page)
-            dismiss_consent_popup(self._page)
-            return self._page
+            self._page.goto("https://www.candere.com/", wait_until="domcontentloaded", timeout=20000)
+            candere_page = self._page
+
+        if open_express_delivery:
+            express_delivery_url = CANDERE_URL.rstrip("/") + "/trending/express-delivery.html"
+            candere_page.goto(express_delivery_url, wait_until="domcontentloaded", timeout=20000)
+            candere_page.wait_for_load_state("domcontentloaded")
+
+        inject_candere_auth(self._page.context)
+        try:
+            candere_page.reload(wait_until="domcontentloaded", timeout=25000)
+        except Exception:
+            pass
+        dismiss_popups_on_page(candere_page)
+        dismiss_consent_popup(candere_page)
+        return candere_page
 
     def _wait_for_candere_url(self, page: Page, timeout_ms: int = 12000) -> None:
         deadline = time.monotonic() + (timeout_ms / 1000.0)
@@ -102,13 +119,15 @@ class HomePage(BasePage):
     def click_jewellery_then_rings(self) -> None:
         self.link_jewellery.click()
         self._page.wait_for_load_state("domcontentloaded")
-        self.link_rings.click()
+        self._page.wait_for_timeout(800)
+        self.link_rings.click(timeout=15000)
         self._page.wait_for_load_state("domcontentloaded")
 
     def click_jewellery_then_earrings(self) -> None:
         self.link_jewellery.click()
         self._page.wait_for_load_state("domcontentloaded")
-        self.link_earrings.click()
+        self._page.wait_for_timeout(800)
+        self.link_earrings.click(timeout=15000)
         self._page.wait_for_load_state("domcontentloaded")
 
     def click_store_locator(self) -> None:
